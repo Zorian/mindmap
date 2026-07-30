@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mind Map — Jaydon's Projects</title>
+<style>
+  :root {
+    --bg: #0d0f12;
+    --bg-grid: #15181d;
+    --panel: #15181d;
+    --ink: #e8e6e1;
+    --ink-dim: #8b8f96;
+    --line: #3a3f47;
+    --accent: #ffb800;
+    --c1: #ffb800; /* Doha Fashion Show */
+    --c2: #4fd1c5; /* Open Club */
+    --c3: #ff6b6b; /* OD Controls */
+    --c4: #a78bfa;
+    --c5: #66d17c;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+  }
+  #canvas-wrap {
+    position: fixed; inset: 0;
+    background-image:
+      radial-gradient(circle at 1px 1px, var(--bg-grid) 1.5px, transparent 0);
+    background-size: 28px 28px;
+    cursor: grab;
+  }
+  #canvas-wrap.panning { cursor: grabbing; }
+  #world {
+    position: absolute; top: 0; left: 0;
+    transform-origin: 0 0;
+  }
+  svg#lines {
+    position: absolute; top: -4000px; left: -4000px;
+    width: 8000px; height: 8000px;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .edge {
+    stroke: var(--line);
+    stroke-width: 2;
+    fill: none;
+    pointer-events: stroke;
+  }
+  .edge.hot { stroke: var(--accent); stroke-width: 2.5; }
+  .edge-hit {
+    stroke: transparent;
+    stroke-width: 16;
+    fill: none;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  .node {
+    position: absolute;
+    width: 150px; height: 150px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+    padding: 14px;
+    color: #0a0b0d;
+    font-weight: 800;
+    font-size: 15px;
+    line-height: 1.25;
+    cursor: grab;
+    user-select: none;
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.06), 0 10px 30px rgba(0,0,0,0.45);
+    transition: box-shadow .15s ease, transform .1s ease;
+    word-break: break-word;
+  }
+  .node:active { cursor: grabbing; }
+  .node.selected {
+    box-shadow: 0 0 0 3px #fff, 0 0 24px rgba(255,255,255,0.35), 0 10px 30px rgba(0,0,0,0.5);
+  }
+  .node .label { pointer-events: none; }
+  .node .connector {
+    position: absolute;
+    width: 16px; height: 16px;
+    background: #0a0b0d;
+    border: 2px solid rgba(255,255,255,0.5);
+    border-radius: 50%;
+    right: -6px; top: 50%;
+    transform: translateY(-50%);
+    cursor: crosshair;
+  }
+  #toolbar {
+    position: fixed; top: 16px; left: 16px; z-index: 10;
+    display: flex; gap: 8px; align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 8px;
+  }
+  button {
+    background: #1d2127;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #0a0b0d; border-color: var(--accent); }
+  #hint {
+    position: fixed; bottom: 16px; left: 16px; z-index: 10;
+    color: var(--ink-dim);
+    font-size: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 12px;
+    max-width: 340px;
+  }
+  #zoom-controls {
+    position: fixed; bottom: 16px; right: 16px; z-index: 10;
+    display: flex; gap: 6px;
+  }
+  #panel {
+    position: fixed; top: 0; right: 0; height: 100%; width: 340px;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    transform: translateX(100%);
+    transition: transform .2s ease;
+    z-index: 20;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  #panel.open { transform: translateX(0); }
+  #panel h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-dim); }
+  #panel input[type=text] {
+    width: 100%; background: #0a0b0d; border: 1px solid var(--line); color: var(--ink);
+    border-radius: 8px; padding: 10px; font-size: 15px; font-weight: 700; margin-bottom: 16px;
+    font-family: inherit;
+  }
+  #panel textarea {
+    width: 100%; min-height: 200px; background: #0a0b0d; border: 1px solid var(--line); color: var(--ink);
+    border-radius: 8px; padding: 10px; font-size: 13px; margin-bottom: 16px; resize: vertical;
+    font-family: inherit; line-height: 1.5;
+  }
+  #panel .swatches { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+  .swatch.active { border-color: #fff; }
+  #panel .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  #panel .row button { flex: 1; }
+  #close-panel { position: absolute; top: 16px; right: 16px; }
+  #edge-panel {
+    position: fixed; z-index: 30;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    display: none;
+  }
+  #edge-panel input {
+    background: #0a0b0d; border: 1px solid var(--line); color: var(--ink);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; margin-bottom: 8px; width: 160px;
+    font-family: inherit;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <div id="world">
+    <svg id="lines"><g id="edge-layer" transform="translate(4000,4000)"></g></svg>
+    <div id="nodes"></div>
+  </div>
+</div>
+
+<div id="toolbar">
+  <button class="primary" id="add-node">+ New project</button>
+  <button id="export-btn">Export</button>
+  <button id="import-btn">Import</button>
+  <input type="file" id="import-file" accept="application/json" style="display:none">
+</div>
+
+<div id="hint">Drag circles to move. Drag from a circle's edge dot to another circle to connect. Click a circle to edit notes. Click a line to label or delete it. Scroll to zoom, drag background to pan.</div>
+
+<div id="zoom-controls">
+  <button id="zoom-out">−</button>
+  <button id="zoom-reset">Reset</button>
+  <button id="zoom-in">+</button>
+</div>
+
+<div id="panel">
+  <button id="close-panel">✕</button>
+  <h3>Project name</h3>
+  <input type="text" id="node-title">
+  <h3>Colour</h3>
+  <div class="swatches" id="swatches"></div>
+  <h3>Notes</h3>
+  <textarea id="node-notes" placeholder="Notes, status, next steps..."></textarea>
+  <div class="row">
+    <button id="delete-node">Delete project</button>
+  </div>
+</div>
+
+<div id="edge-panel">
+  <input type="text" id="edge-label" placeholder="Label (optional)">
+  <div class="row">
+    <button id="delete-edge">Delete line</button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'jaydon-mindmap-v1';
+const COLORS = ['#ffb800','#4fd1c5','#ff6b6b','#a78bfa','#66d17c','#f472b6','#60a5fa','#f59e0b'];
+
+let state = {
+  nodes: [
+    { id: 'n1', x: 200, y: 160, label: 'Doha Fashion Show', color: '#ffb800',
+      notes: 'Zorian client engagement. Site (dohafashionshow.com), London Fashion Week show at Somerset House, 19 Sept. Flat fee £7,000 to Zita (£3,500 x2). Sponsor leads in pipeline: Nabs Beauty (closed $5,500), Plumpose, Jayda Cheaves Beauty, We Are Placemaking. Insurance + venue contracts in Zita Network\'s name.' },
+    { id: 'n2', x: 520, y: 320, label: 'Open Club', color: '#4fd1c5',
+      notes: 'Social golf/sports app — marketing & ops role. Golf live, Padel/Tennis/Pickleball coming. Partnership w/ Lawrence Artik (10% equity + milestone earn-ins). App live on App Store & Google Play. Running Higgsfield ad content batches + Gold Partner B2B programme.' },
+    { id: 'n3', x: 200, y: 480, label: 'OD Controls', color: '#ff6b6b',
+      notes: 'BMS engineering business, co-founded with Bafana (technical lead). Rebranded from Vanguard BMS. Target domain odcontrols.co.uk. First client job done (Yeepin Ltd). Invoicing currently routed through Zita Network until own business banking is set up.' }
+  ],
+  edges: [],
+  view: { x: 0, y: 0, scale: 1 }
+};
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.nodes && parsed.nodes.length) state = parsed;
+    }
+  } catch(e) { console.error('load failed', e); }
+}
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e) { console.error('save failed', e); }
+}
+
+loadState();
+
+const nodesEl = document.getElementById('nodes');
+const edgeLayer = document.getElementById('edge-layer');
+const world = document.getElementById('world');
+const canvasWrap = document.getElementById('canvas-wrap');
+const panel = document.getElementById('panel');
+const edgePanel = document.getElementById('edge-panel');
+
+let selectedNodeId = null;
+let selectedEdgeIdx = null;
+let connectingFrom = null;
+let dragNode = null;
+let dragOffset = {x:0, y:0};
+let isPanning = false;
+let panStart = {x:0,y:0};
+let viewStart = {x:0,y:0};
+
+function applyView() {
+  world.style.transform = `translate(${state.view.x}px, ${state.view.y}px) scale(${state.view.scale})`;
+}
+
+function nodeCenter(n) { return { x: n.x + 75, y: n.y + 75 }; }
+
+function render() {
+  nodesEl.innerHTML = '';
+  state.nodes.forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'node' + (n.id === selectedNodeId ? ' selected' : '');
+    el.style.left = n.x + 'px';
+    el.style.top = n.y + 'px';
+    el.style.background = `radial-gradient(circle at 35% 30%, ${n.color}, ${shade(n.color, -18)})`;
+    el.dataset.id = n.id;
+    el.innerHTML = `<span class="label">${escapeHtml(n.label)}</span><div class="connector" data-id="${n.id}"></div>`;
+    el.addEventListener('mousedown', onNodeMouseDown);
+    el.addEventListener('click', (e) => { if (!e.defaultPrevented) openPanel(n.id); });
+    nodesEl.appendChild(el);
+  });
+  renderEdges();
+}
+
+function shade(hex, percent) {
+  const num = parseInt(hex.replace('#',''), 16);
+  let r = (num >> 16) + Math.round(2.55 * percent);
+  let g = ((num >> 8) & 0x00FF) + Math.round(2.55 * percent);
+  let b = (num & 0x0000FF) + Math.round(2.55 * percent);
+  r = Math.max(0, Math.min(255, r));
+  g = Math.max(0, Math.min(255, g));
+  b = Math.max(0, Math.min(255, b));
+  return '#' + (0x1000000 + r*0x10000 + g*0x100 + b).toString(16).slice(1);
+}
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderEdges() {
+  edgeLayer.innerHTML = '';
+  state.edges.forEach((e, idx) => {
+    const a = state.nodes.find(n => n.id === e.from);
+    const b = state.nodes.find(n => n.id === e.to);
+    if (!a || !b) return;
+    const ca = nodeCenter(a), cb = nodeCenter(b);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const hit = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    hit.setAttribute('class', 'edge-hit');
+    hit.setAttribute('x1', ca.x); hit.setAttribute('y1', ca.y);
+    hit.setAttribute('x2', cb.x); hit.setAttribute('y2', cb.y);
+    hit.addEventListener('click', (ev) => { ev.stopPropagation(); openEdgePanel(idx, ev); });
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('class', 'edge' + (idx === selectedEdgeIdx ? ' hot' : ''));
+    line.setAttribute('x1', ca.x); line.setAttribute('y1', ca.y);
+    line.setAttribute('x2', cb.x); line.setAttribute('y2', cb.y);
+    g.appendChild(line); g.appendChild(hit);
+    if (e.label) {
+      const mx = (ca.x+cb.x)/2, my = (ca.y+cb.y)/2;
+      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.setAttribute('x', mx); txt.setAttribute('y', my - 8);
+      txt.setAttribute('fill', '#8b8f96');
+      txt.setAttribute('font-size', '12');
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('font-family', 'Manrope, sans-serif');
+      txt.textContent = e.label;
+      g.appendChild(txt);
+    }
+    edgeLayer.appendChild(g);
+  });
+
+  if (connectingFrom) {
+    const a = state.nodes.find(n => n.id === connectingFrom.id);
+    if (a) {
+      const ca = nodeCenter(a);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('class', 'edge hot');
+      line.setAttribute('x1', ca.x); line.setAttribute('y1', ca.y);
+      line.setAttribute('x2', connectingFrom.mx); line.setAttribute('y2', connectingFrom.my);
+      line.setAttribute('stroke-dasharray', '6,4');
+      edgeLayer.appendChild(line);
+    }
+  }
+}
+
+function onNodeMouseDown(e) {
+  const id = e.currentTarget.dataset.id;
+  if (e.target.classList.contains('connector')) {
+    e.preventDefault();
+    connectingFrom = { id, mx: 0, my: 0 };
+    return;
+  }
+  e.preventDefault();
+  const n = state.nodes.find(n => n.id === id);
+  dragNode = n;
+  const rect = canvasWrap.getBoundingClientRect();
+  dragOffset.x = (e.clientX - rect.left - state.view.x) / state.view.scale - n.x;
+  dragOffset.y = (e.clientY - rect.top - state.view.y) / state.view.scale - n.y;
+}
+
+canvasWrap.addEventListener('mousemove', (e) => {
+  const rect = canvasWrap.getBoundingClientRect();
+  const wx = (e.clientX - rect.left - state.view.x) / state.view.scale;
+  const wy = (e.clientY - rect.top - state.view.y) / state.view.scale;
+
+  if (dragNode) {
+    dragNode.x = wx - dragOffset.x;
+    dragNode.y = wy - dragOffset.y;
+    render();
+  } else if (connectingFrom) {
+    connectingFrom.mx = wx;
+    connectingFrom.my = wy;
+    renderEdges();
+  } else if (isPanning) {
+    state.view.x = viewStart.x + (e.clientX - panStart.x);
+    state.view.y = viewStart.y + (e.clientY - panStart.y);
+    applyView();
+  }
+});
+
+canvasWrap.addEventListener('mouseup', (e) => {
+  if (connectingFrom) {
+    const target = e.target.closest('.node');
+    if (target) {
+      const toId = target.dataset.id;
+      if (toId !== connectingFrom.id) {
+        const exists = state.edges.some(ed =>
+          (ed.from === connectingFrom.id && ed.to === toId) ||
+          (ed.from === toId && ed.to === connectingFrom.id));
+        if (!exists) {
+          state.edges.push({ from: connectingFrom.id, to: toId, label: '' });
+          saveState();
+        }
+      }
+    }
+    connectingFrom = null;
+    render();
+  }
+  if (dragNode) { saveState(); }
+  dragNode = null;
+  isPanning = false;
+  canvasWrap.classList.remove('panning');
+});
+
+canvasWrap.addEventListener('mousedown', (e) => {
+  if (e.target === canvasWrap || e.target === world || e.target.id === 'lines') {
+    isPanning = true;
+    panStart = { x: e.clientX, y: e.clientY };
+    viewStart = { x: state.view.x, y: state.view.y };
+    canvasWrap.classList.add('panning');
+    closePanel();
+    closeEdgePanel();
+  }
+});
+
+canvasWrap.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? -0.08 : 0.08;
+  const newScale = Math.min(2.5, Math.max(0.3, state.view.scale + delta));
+  state.view.scale = newScale;
+  applyView();
+}, { passive: false });
+
+document.getElementById('zoom-in').addEventListener('click', () => {
+  state.view.scale = Math.min(2.5, state.view.scale + 0.15); applyView();
+});
+document.getElementById('zoom-out').addEventListener('click', () => {
+  state.view.scale = Math.max(0.3, state.view.scale - 0.15); applyView();
+});
+document.getElementById('zoom-reset').addEventListener('click', () => {
+  state.view = { x: 0, y: 0, scale: 1 }; applyView();
+});
+
+function openPanel(id) {
+  selectedNodeId = id;
+  const n = state.nodes.find(n => n.id === id);
+  document.getElementById('node-title').value = n.label;
+  document.getElementById('node-notes').value = n.notes || '';
+  renderSwatches(n.color);
+  panel.classList.add('open');
+  render();
+}
+function closePanel() {
+  selectedNodeId = null;
+  panel.classList.remove('open');
+  render();
+}
+function renderSwatches(active) {
+  const wrap = document.getElementById('swatches');
+  wrap.innerHTML = '';
+  COLORS.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'swatch' + (c === active ? ' active' : '');
+    s.style.background = c;
+    s.addEventListener('click', () => {
+      const n = state.nodes.find(n => n.id === selectedNodeId);
+      n.color = c;
+      renderSwatches(c);
+      render();
+      saveState();
+    });
+    wrap.appendChild(s);
+  });
+}
+document.getElementById('node-title').addEventListener('input', (e) => {
+  const n = state.nodes.find(n => n.id === selectedNodeId);
+  if (n) { n.label = e.target.value; render(); saveState(); }
+});
+document.getElementById('node-notes').addEventListener('input', (e) => {
+  const n = state.nodes.find(n => n.id === selectedNodeId);
+  if (n) { n.notes = e.target.value; saveState(); }
+});
+document.getElementById('close-panel').addEventListener('click', closePanel);
+document.getElementById('delete-node').addEventListener('click', () => {
+  state.nodes = state.nodes.filter(n => n.id !== selectedNodeId);
+  state.edges = state.edges.filter(e => e.from !== selectedNodeId && e.to !== selectedNodeId);
+  closePanel();
+  saveState();
+});
+
+document.getElementById('add-node').addEventListener('click', () => {
+  const id = 'n' + Date.now();
+  const color = COLORS[state.nodes.length % COLORS.length];
+  state.nodes.push({ id, x: 300 - state.view.x/state.view.scale, y: 250 - state.view.y/state.view.scale, label: 'New project', color, notes: '' });
+  render();
+  saveState();
+  openPanel(id);
+});
+
+function openEdgePanel(idx, ev) {
+  selectedEdgeIdx = idx;
+  const e = state.edges[idx];
+  document.getElementById('edge-label').value = e.label || '';
+  edgePanel.style.display = 'block';
+  edgePanel.style.left = ev.clientX + 12 + 'px';
+  edgePanel.style.top = ev.clientY + 'px';
+  renderEdges();
+}
+function closeEdgePanel() {
+  selectedEdgeIdx = null;
+  edgePanel.style.display = 'none';
+  renderEdges();
+}
+document.getElementById('edge-label').addEventListener('input', (e) => {
+  if (selectedEdgeIdx !== null) {
+    state.edges[selectedEdgeIdx].label = e.target.value;
+    renderEdges();
+    saveState();
+  }
+});
+document.getElementById('delete-edge').addEventListener('click', () => {
+  if (selectedEdgeIdx !== null) {
+    state.edges.splice(selectedEdgeIdx, 1);
+    closeEdgePanel();
+    saveState();
+  }
+});
+document.addEventListener('click', (e) => {
+  if (!edgePanel.contains(e.target) && !e.target.classList.contains('edge-hit')) {
+    if (edgePanel.style.display === 'block') closeEdgePanel();
+  }
+});
+
+document.getElementById('export-btn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'mindmap-export.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+document.getElementById('import-btn').addEventListener('click', () => {
+  document.getElementById('import-file').click();
+});
+document.getElementById('import-file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (parsed.nodes) {
+        state = parsed;
+        applyView();
+        render();
+        saveState();
+      }
+    } catch(err) { alert('Invalid file'); }
+  };
+  reader.readAsText(file);
+});
+
+applyView();
+render();
+</script>
+</body>
+</html>
